@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evals-service
+  namespace: simpledoc-ai
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: evals-service }
+  template:
+    metadata:
+      labels: { app: evals-service }
+    spec:
+      containers:
+        - name: evals
+          image: <registry>/simpledoc-evals:<tag>
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ secretRef: { name: evals-runtime } }]
+          readinessProbe: { httpGet: { path: /healthz, port: 8080 } }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "2", memory: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: evals-service
+  namespace: simpledoc-ai
+spec:
+  selector: { app: evals-service }
+  ports: [{ port: 8080, targetPort: 8080 }]

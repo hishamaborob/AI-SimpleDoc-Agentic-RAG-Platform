@@ -1,0 +1,123 @@
+# Values consumed by the upstream LiteLLM Helm chart. Keep secrets in AWS Secrets
+# Manager and inject them through External Secrets; no credentials belong here.
+replicaCount: 3
+
+image:
+  repository: ghcr.io/berriai/litellm
+  pullPolicy: IfNotPresent
+  # Pin a tested release before applying in production.
+  tag: "stable"
+
+service:
+  type: ClusterIP
+  port: 4000
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 4Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+proxy_config:
+  config: /app/config.yaml
+
+extraEnv:
+  - name: DATABASE_URL
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: database-url
+  - name: REDIS_HOST
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: redis-host
+  - name: REDIS_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: redis-password
+  - name: LITELLM_MASTER_KEY
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: master-key
+  - name: LITELLM_SALT_KEY
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: salt-key
+  - name: CHAT_MODEL
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: chat-model
+  - name: CHAT_MODEL_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: chat-model-api-key
+  - name: EMBEDDING_MODEL
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: embedding-model
+  - name: EMBEDDING_MODEL_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: embedding-model-api-key
+  - name: RERANK_MODEL
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: rerank-model
+  - name: RERANK_MODEL_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: litellm-runtime
+        key: rerank-model-api-key
+  - name: LITELLM_LOG
+    value: "INFO"
+  - name: LITELLM_OTEL_V2
+    value: "true"
+  - name: LITELLM_OTEL_INTEGRATION_ENABLE_METRICS
+    value: "true"
+  - name: OTEL_EXPORTER
+    value: "otlp_http"
+  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: "http://otel-collector.simpledoc-observability.svc.cluster.local:4318"
+  - name: OTEL_EXPORTER_OTLP_PROTOCOL
+    value: "http/protobuf"
+  - name: OTEL_SERVICE_NAME
+    value: "simpledoc-litellm-proxy"
+  - name: OTEL_RESOURCE_ATTRIBUTES
+    value: "service.namespace=simpledoc-ai,deployment.environment=production"
+
+extraVolumes:
+  - name: litellm-config
+    configMap:
+      name: litellm-config
+extraVolumeMounts:
+  - name: litellm-config
+    mountPath: /app/config.yaml
+    subPath: config.yaml
+    readOnly: true
+
+serviceAccount:
+  create: true
+  name: litellm-proxy
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::<account-id>:role/litellm-proxy
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
