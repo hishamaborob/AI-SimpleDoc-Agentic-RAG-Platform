@@ -126,7 +126,7 @@ kubectl apply -k k8s/evals
 kubectl apply -k k8s/api
 ```
 
-LiteLLM itself is deployed using the upstream Helm chart and [the provided values file](helm/litellm-values.yaml). The phase documentation includes the exact command and required secret fields.
+LiteLLM itself is deployed using the upstream Helm chart and [the provided values file](helm/litellm-values.yaml). The phase documentation includes the exact command and required secret fields. 
 
 ## Documentation
 
