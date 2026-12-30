@@ -1,0 +1,15 @@
+# The agent trusts the workspace_id it receives, so only the authenticated API may call it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: arg-agent
+  namespace: simpledoc-ai
+spec:
+  podSelector:
+    matchLabels: { app: arg-agent }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: api-gateway }
+      ports: [{ protocol: TCP, port: 8080 }]

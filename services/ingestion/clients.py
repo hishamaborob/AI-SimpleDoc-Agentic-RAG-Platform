@@ -50,9 +50,22 @@ class QdrantClient:
         if response.status_code != 409:
             response.raise_for_status()
 
+    def stored_created_at(self, *, workspace_id: str, document_id: str) -> str | None:
+        """Event time of the stored version, or None if the document is not indexed. All its chunks share one value."""
+        response = self.session.post(f"{self.base_url}/collections/{self.collection}/points/scroll", json={"filter": self._document_filter(workspace_id, document_id), "limit": 1, "with_payload": ["created_at"], "with_vector": False}, timeout=15)
+        if response.status_code == 404:  # The collection is created on first ingest.
+            return None
+        response.raise_for_status()
+        points = response.json()["result"]["points"]
+        return points[0]["payload"].get("created_at") if points else None
+
+    @staticmethod
+    def _document_filter(workspace_id: str, document_id: str) -> dict[str, Any]:
+        return {"must": [{"key": "tenant_id", "match": {"value": workspace_id}}, {"key": "document_id", "match": {"value": document_id}}]}
+
     def replace_document(self, *, workspace_id: str, document_id: str, points: list[dict[str, Any]]) -> None:
         # Scoping this delete by both fields prevents cross-workspace data removal.
-        delete = self.session.post(f"{self.base_url}/collections/{self.collection}/points/delete", json={"filter": {"must": [{"key": "tenant_id", "match": {"value": workspace_id}}, {"key": "document_id", "match": {"value": document_id}}]}}, timeout=15)
+        delete = self.session.post(f"{self.base_url}/collections/{self.collection}/points/delete", json={"filter": self._document_filter(workspace_id, document_id)}, timeout=15)
         delete.raise_for_status()
         upsert = self.session.put(f"{self.base_url}/collections/{self.collection}/points?wait=true", json={"points": points}, timeout=30)
         upsert.raise_for_status()

@@ -1,142 +1,184 @@
 # SimpleDoc Agentic RAG Platform
 
-This repository contains the foundation for a production-oriented, multi-tenant system that lets SimpleDoc users search and analyse their generated documents with AI.
+Ask questions about your SimpleDoc documents and get answers based on their content, with sources. Each customer ("workspace") can only search its own documents.
 
-It is designed as a set of small services running on AWS EKS. Every AI request goes through a central LiteLLM gateway, and every document lookup is restricted to the user's SimpleDoc workspace.
+You can run it on your own machine without an AWS account or a model API key. It is designed for AWS EKS in production, but is [not ready to deploy yet](#deploy-to-aws).
 
-## What it does
+- [Quick start](#quick-start)
+- [Everyday commands](#everyday-commands)
+- [Troubleshooting](#troubleshooting)
+- [Use real AI models](#use-real-ai-models)
+- [How it works](#how-it-works)
+- [Deploy to AWS](#deploy-to-aws)
+- [More documentation](#more-documentation)
 
-1. SimpleDoc sends a document event when a document is completed or updated.
-2. The ingestion worker splits the document into small sections, generates embeddings through LiteLLM, and stores the sections in Qdrant.
-3. The agent service searches only the requesting workspace's document sections, reranks them, checks whether they are relevant, and writes an answer grounded in that context.
-4. If the first retrieval appears irrelevant, the agent improves the search query and retries once.
+## Quick start
 
-```text
-SimpleDoc event → SQS → Ingestion worker → LiteLLM embeddings → Qdrant
-                                                              ↓
-SimpleDoc frontend → API layer (Phase 5) → Agent → LiteLLM chat/rerank
-                                              ↓
-                                      Tenant-scoped Qdrant search
-```
+You need Python 3.10 or later, and Docker running.
 
-## Project status
+### 1. Install (once)
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 1 | LiteLLM gateway infrastructure, virtual keys, Aurora/Redis configuration | Implemented |
-| 2 | Event-driven document ingestion and tenant-tagged Qdrant vectors | Implemented |
-| 3 | LangGraph agentic RAG service with reranking and correction | Implemented |
-| 4 | Live evaluations and telemetry | Implemented |
-| 5 | Frontend API, end-to-end tests, and final developer documentation | Implemented |
-
-## Key design rules
-
-- **One AI gateway:** services call LiteLLM's OpenAI-compatible API, never a provider directly.
-- **Workspace isolation:** vectors include `tenant_id`, and all search/delete/metadata operations filter it with the workspace ID.
-- **Least privilege:** LiteLLM virtual keys limit accessible models and spending; Kubernetes workloads use separate identities and runtime secrets.
-- **No secrets in Git:** values such as database URLs, model-provider keys, and LiteLLM keys are injected from AWS Secrets Manager through External Secrets.
-- **Safe retries:** ingestion uses deterministic vector IDs and acknowledges an SQS message only after a successful write.
-
-## Repository map
-
-| Path | Purpose |
-| --- | --- |
-| `.env.example` | Local configuration template; contains placeholders only |
-| `Init-Prompt.md` | Original project scope and phased delivery requirements |
-| `helm/` | LiteLLM Helm values for the EKS deployment |
-| `k8s/litellm/` | LiteLLM namespace, config, secret sync, service identity, and network policy |
-| `k8s/ingestion/` | Ingestion worker deployment and runtime-secret configuration |
-| `k8s/agent/` | Agent deployment, internal service, and runtime-secret configuration |
-| `k8s/evals/` | Evaluation service deployment and runtime-secret configuration |
-| `k8s/api/` | Frontend API Gateway deployment and runtime-secret configuration |
-| `observability/` | OpenTelemetry Collector configuration and Grafana dashboard starter |
-| `scripts/` | Operational scripts, including LiteLLM workspace-key provisioning |
-| `services/ingestion/` | SQS worker that chunks documents, embeds them, and writes tenant-tagged Qdrant points |
-| `services/agent/` | Internal FastAPI/LangGraph RAG engine, tools, and LiteLLM/Qdrant clients |
-| `services/evals/` | Live DeepEval scoring and workspace-level latency/cost/faithfulness summaries |
-| `services/api/` | Authenticated server-sent-event endpoint for SimpleDoc frontends |
-| `tests/unit/` | Isolated tests for provisioning, ingestion, and telemetry behaviour |
-| `tests/integration/` | LangGraph workflow integration tests using deterministic fakes |
-| `tests/e2e/` | API-level workspace-isolation and prompt-injection security tests |
-| `docs/` | Phase guides and the complete architecture overview |
-
-## Prerequisites
-
-For local development, install Python 3.10+ and the project dependencies:
+From the project folder:
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python3 -m pip install -r requirements-dev.txt \
   -r services/ingestion/requirements.txt \
   -r services/agent/requirements.txt \
   -r services/evals/requirements.txt \
   -r services/api/requirements.txt
-```
-
-For EKS deployment, the cluster needs:
-
-- AWS EKS with IRSA enabled
-- AWS Aurora PostgreSQL and ElastiCache Redis for LiteLLM
-- AWS SQS with a dead-letter queue for document events
-- Qdrant reachable only by authorized services
-- External Secrets Operator connected to AWS Secrets Manager
-
-See [Phase 1](docs/PHASE_1_GATEWAY_INFRA.md), [Phase 2](docs/PHASE_2_INGESTION.md), [Phase 3](docs/PHASE_3_ARG_ENGINE.md), [Phase 4](docs/PHASE_4_EVALS_TELEMETRY.md), and [Phase 5](docs/PHASE_5_API_E2E.md) for configuration details.
-
-## Run locally
-
-Copy the environment template and set real development values. Do not commit the resulting `.env` file.
-
-```bash
 cp .env.example .env
 ```
 
-The internal agent service expects `LITELLM_BASE_URL`, `LITELLM_API_KEY`, and `QDRANT_URL`. Start it with:
+The values in `.env` work as they are.
+
+### 2. Start the background services
 
 ```bash
-uvicorn services.agent.app:app --host 0.0.0.0 --port 8080
+make local-up
 ```
 
-Example internal request:
+This starts LiteLLM, Qdrant, Postgres and a fake AI model in Docker. The first run takes longer because it downloads the images.
+
+### 3. Start the agent and the API
+
+Each one needs its own terminal, which must **stay open**. Wait for `Application startup complete` in both.
+
+**Terminal 1**
 
 ```bash
-curl http://localhost:8080/v1/agent/query \
-  -H 'Content-Type: application/json' \
-  -d '{"workspace_id":"workspace-123","question":"What are the payment terms?"}'
+source .venv/bin/activate
+make run-agent
 ```
 
-The agent endpoint remains internal. The API Gateway is the frontend entry point and binds workspace identity before calling the agent. Do not expose the Agent, Qdrant, LiteLLM, or evaluation service directly to browsers.
-
-## Run tests
+**Terminal 2**
 
 ```bash
-python3 -m pytest -q
+source .venv/bin/activate
+make run-api
 ```
 
-The tests cover LiteLLM virtual-key provisioning, document chunking, required tenant metadata, safe SQS acknowledgement, Qdrant tenant filters, workspace telemetry, the agent's one-time correction flow, and API prompt-injection tenant isolation.
+### 4. Load a document and ask a question
 
-## Deploy to EKS
-
-Deployment manifests intentionally contain placeholders such as `<registry>`, `<tag>`, and `<account-id>`. Replace them through your deployment pipeline, configure the referenced AWS Secrets Manager entries, and apply the relevant manifests.
+**Terminal 3**
 
 ```bash
-kubectl apply -k k8s/litellm
-kubectl apply -k k8s/ingestion
-kubectl apply -k k8s/agent
-kubectl apply -k k8s/evals
-kubectl apply -k k8s/api
+source .venv/bin/activate
+make local-ingest
+make local-ask Q="What are the payment terms?"
 ```
 
-LiteLLM itself is deployed using the upstream Helm chart and [the provided values file](helm/litellm-values.yaml). The phase documentation includes the exact command and required secret fields.
+You should see something like:
 
-## Documentation
+```text
+[fake model] Best matching text: Document sample: Sample Services Agreement ... invoices are due within 30 days of receipt. ...
+Sources: sample
+```
 
-- [Phase 1 — Gateway infrastructure](docs/PHASE_1_GATEWAY_INFRA.md)
-- [Phase 2 — Ingestion pipeline](docs/PHASE_2_INGESTION.md)
-- [Phase 3 — Agentic RAG engine](docs/PHASE_3_ARG_ENGINE.md)
-- [Phase 4 — Evaluations and telemetry](docs/PHASE_4_EVALS_TELEMETRY.md)
-- [Phase 5 — Streaming API and E2E security](docs/PHASE_5_API_E2E.md)
+The fake model doesn't understand questions. It matches shared words and quotes the best passage, which is enough to check that everything works.
+
+### 5. Stop
+
+Press Ctrl+C in terminals 1 and 2, then run `make local-down`. Your documents are kept for next time.
+
+## Everyday commands
+
+Activate the virtual environment first in each new terminal: `source .venv/bin/activate`
+
+| Command | What it does |
+| --- | --- |
+| `make local-up` | Start the Docker services |
+| `make run-agent` | Run the agent on port 8080 |
+| `make run-api` | Run the API on port 8000 |
+| `make local-ingest` | Load `local/sample.txt` into `workspace-123` |
+| `make local-ingest WORKSPACE=my-workspace FILE=path/to/file.txt` | Load your own text file |
+| `make local-ask Q="..."` | Ask `workspace-123` a question |
+| `make local-ask WORKSPACE=my-workspace Q="..."` | Ask a different workspace |
+| `make local-down` | Stop the Docker services and keep the data |
+| `make local-reset` | Stop them and **delete** all local documents and keys |
+| `make test` | Run the tests; nothing else needs to be running |
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `externally-managed-environment` | Create and activate the virtual environment (step 1) |
+| `No module named ...` or `uvicorn: No such file or directory` | Run `source .venv/bin/activate` in this terminal |
+| `Missing required environment variables` | Run `cp .env.example .env`, and start services with the `make` commands |
+| `The API is not running` | Run `make run-api` in another terminal and leave it open |
+| `502 Server Error` | Check that `make run-agent` and `make local-up` are running, then look in the agent's terminal for the cause |
+| `Sources: none` | Load a document into that workspace first; with the fake model, use words that appear in it |
+| `400` from `make provision-workspace` | That workspace already has a key; each can have only one |
+
+## Use real AI models
+
+1. In `.env`, uncomment and fill in the optional chat and embedding settings. The fake reranker can stay.
+2. Run `make local-reset`, because different embedding models can't share stored data.
+3. Run `make local-up`, then load your documents again.
+
+Your document text is sent to the provider you choose. Common personal data, such as email addresses and card numbers, is masked in chat and embedding requests but **not** in rerank requests.
+
+### Optional: a key with a spending limit
+
+Local services use the LiteLLM admin key by default. To try a limited key for one workspace:
+
+```bash
+make provision-workspace ARGS="workspace-123 --max-budget 5 --show-key"
+```
+
+Set the printed key as `LITELLM_API_KEY` in `.env`, then restart the agent.
+
+## How it works
+
+```text
+Loading:  document → ingestion → LiteLLM (embeddings) → Qdrant
+Asking:   question → API → agent → Qdrant (search) + LiteLLM (rerank, chat) → answer
+```
+
+1. **Ingestion** splits a document into sections and stores them in Qdrant, a search database. In production it reads events from an AWS SQS queue; `make local-ingest` skips the queue.
+2. **The API** checks the signed workspace identity and passes the question to the agent.
+3. **The agent** finds matching sections in that workspace and checks that they are relevant. If they aren't, it rewords the search and tries once more, then answers.
+4. **Evals** can score answers for quality. It is a separate service that nothing calls automatically yet.
+
+Rules the code relies on:
+
+- All AI requests go through LiteLLM, never directly to a provider.
+- Every search and delete in Qdrant is limited to one workspace.
+- Only the API may be reachable by users. The agent, Qdrant, LiteLLM and evals must stay internal.
+- Secrets never go in Git.
+
+| Folder | Contents |
+| --- | --- |
+| `services/` | The four services: `ingestion`, `agent`, `api`, `evals` |
+| `local/`, `docker-compose.yml` | Local testing setup |
+| `scripts/` | Workspace keys and the local ingest/ask helper |
+| `tests/` | Unit, integration and API security tests |
+| `k8s/`, `helm/`, `observability/` | AWS deployment and monitoring configuration |
+| `docs/` | Detailed guides |
+
+## Deploy to AWS
+
+All five planned phases are built, but these issues need to be resolved first:
+
+- `helm/litellm-values.yaml` must be checked against the LiteLLM chart version you choose, including its pod security settings.
+- Workspace spending limits don't apply yet, because the agent uses one key for every workspace.
+- Very large documents and slow batches need more work in ingestion.
+- The API can time out before a slow agent request finishes.
+- Placeholders such as `<registry>`, `<tag>` and `<account-id>` must be replaced, and LiteLLM's network policy needs rules for its database, Redis and model providers.
+
+The cluster needs IRSA, network policy enforcement and the External Secrets Operator, plus Aurora PostgreSQL, ElastiCache Redis, SQS with a dead-letter queue, and Qdrant. The [Phase 1 guide](docs/PHASE_1_GATEWAY_INFRA.md) covers installing LiteLLM and the secrets it needs. Each part is then applied with:
+
+```bash
+kubectl apply -k k8s/litellm    # then ingestion, agent, evals, api
+```
+
+## More documentation
+
 - [Architecture overview](docs/ARCHITECTURE_OVERVIEW.md)
-
-## Important limitation
-
-The platform foundation is complete through Phase 5. Before production launch, replace deployment placeholders, provision approved AWS resources and secrets, validate model-provider configurations, and run the full test suite in a dedicated integration environment.
+- [Phase 1: LiteLLM gateway](docs/PHASE_1_GATEWAY_INFRA.md)
+- [Phase 2: Ingestion](docs/PHASE_2_INGESTION.md)
+- [Phase 3: Agent](docs/PHASE_3_ARG_ENGINE.md)
+- [Phase 4: Evaluations and telemetry](docs/PHASE_4_EVALS_TELEMETRY.md)
+- [Phase 5: API and security](docs/PHASE_5_API_E2E.md)
+- [Original project brief](Init-Prompt.md)

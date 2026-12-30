@@ -12,12 +12,21 @@ spec:
       labels: { app: arg-agent }
     spec:
       serviceAccountName: arg-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: agent
           image: <registry>/simpledoc-agent:<tag>
           ports: [{ containerPort: 8080 }]
           envFrom: [{ secretRef: { name: agent-runtime } }]
           readinessProbe: { httpGet: { path: /healthz, port: 8080 } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 500m, memory: 1Gi }
             limits: { cpu: "2", memory: 2Gi }

@@ -41,3 +41,25 @@ def test_invalid_identity_is_rejected_before_agent_execution():
         response = client.post("/v1/chat/stream", headers=headers, json={"message": "What is my quote total?"})
     assert response.status_code == 403
     assert agent.calls == []
+
+
+def test_non_ascii_signature_is_rejected_before_agent_execution():
+    agent = FakeAgentClient()
+    app = create_app(ApiSettings("http://agent", "secret"), agent)
+    headers = {key.encode(): value.encode() for key, value in signed_headers("tenant-a", "secret").items()}
+    headers[b"X-Workspace-Signature"] = b"\xe9"
+    with TestClient(app) as client:
+        response = client.post("/v1/chat/stream", headers=headers, json={"message": "What is my quote total?"})
+    assert response.status_code == 403
+    assert agent.calls == []
+
+
+def test_agent_failure_is_logged_but_not_exposed(caplog):
+    agent = FakeAgentClient()
+    agent.query = lambda *_: (_ for _ in ()).throw(RuntimeError("upstream detail"))
+    app = create_app(ApiSettings("http://agent", "secret"), agent)
+    with TestClient(app) as client:
+        response = client.post("/v1/chat/stream", headers=signed_headers("tenant-a", "secret"), json={"message": "Hello"})
+    assert response.status_code == 502
+    assert "upstream detail" not in response.text
+    assert "upstream detail" in caplog.text

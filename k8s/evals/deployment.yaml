@@ -11,12 +11,21 @@ spec:
     metadata:
       labels: { app: evals-service }
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: evals
           image: <registry>/simpledoc-evals:<tag>
           ports: [{ containerPort: 8080 }]
           envFrom: [{ secretRef: { name: evals-runtime } }]
           readinessProbe: { httpGet: { path: /healthz, port: 8080 } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 500m, memory: 1Gi }
             limits: { cpu: "2", memory: 2Gi }

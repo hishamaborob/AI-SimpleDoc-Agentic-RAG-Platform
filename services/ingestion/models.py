@@ -4,6 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+def parse_timestamp(value: str) -> datetime:
+    """Parses ISO 8601, treating a missing offset as UTC. Python 3.10 does not accept a "Z" suffix."""
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
 SUPPORTED_EVENT_TYPES = frozenset({"document.completed", "document.updated"})
 
 
@@ -27,7 +33,9 @@ class DocumentEvent:
             raise ValueError(f"Unsupported event_type: {event_type}")
         if not workspace_id or not document_id or not content.strip():
             raise ValueError("workspace_id, document id, and document content are required")
-        return cls(event_type, workspace_id, document_id, content, str(payload.get("occurred_at") or datetime.now(timezone.utc).isoformat()), str(document.get("status", "completed")))
+        occurred_at = str(payload.get("occurred_at") or datetime.now(timezone.utc).isoformat())
+        parse_timestamp(occurred_at)  # Raises ValueError: ordering and date filters depend on it.
+        return cls(event_type, workspace_id, document_id, content, occurred_at, str(document.get("status", "completed")))
 
 
 @dataclass(frozen=True)
