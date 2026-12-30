@@ -4,6 +4,8 @@ Ask questions about your SimpleDoc documents and get answers based on their cont
 
 You can run it on your own machine without an AWS account or a model API key. It is designed for AWS EKS in production, but is [not ready to deploy yet](#deploy-to-aws).
 
+**New here?** Read the step-by-step article: [One AI App, Many Customers: Build a RAG System That Keeps Documents Separate](https://medium.com/@hisham.aborob/one-ai-app-many-customers-build-a-rag-system-that-keeps-documents-separate-cd466d725eca)
+
 - [Quick start](#quick-start)
 - [Everyday commands](#everyday-commands)
 - [Troubleshooting](#troubleshooting)
