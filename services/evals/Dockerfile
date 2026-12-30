@@ -3,4 +3,7 @@ WORKDIR /app
 COPY services/evals/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY services /app/services
-CMD ["uvicorn", "services.evals.app:app", "--host", "0.0.0.0", "--port", "8080"]
+# Numeric so Kubernetes can verify runAsNonRoot; /app stays writable for libraries that keep local state.
+RUN useradd --uid 10001 --create-home app && chown app /app
+USER 10001
+CMD ["uvicorn", "--factory", "services.evals.app:create_app", "--host", "0.0.0.0", "--port", "8080"]

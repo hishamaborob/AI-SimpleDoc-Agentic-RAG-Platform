@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 
 from fastapi import FastAPI, Header, HTTPException
@@ -10,6 +11,8 @@ from pydantic import BaseModel, Field
 from .agent_client import AgentClient
 from .auth import WorkspaceAuthenticator
 from .config import ApiSettings
+
+LOG = logging.getLogger(__name__)
 
 
 class ChatRequest(BaseModel):
@@ -43,10 +46,8 @@ def create_app(settings: ApiSettings | None = None, agent_client: AgentClient | 
         try:
             result = client.query(workspace_id, request.message)
         except Exception as exc:
+            LOG.exception("agent request failed for workspace %s", workspace_id)
             raise HTTPException(status_code=502, detail="Agent request failed") from exc
         return StreamingResponse(token_stream(str(result.get("answer", "")), list(result.get("sources", []))), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     return app
-
-
-app = create_app()

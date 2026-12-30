@@ -35,7 +35,8 @@ class LiteLLMClient:
     def json_decision(self, *, system: str, user: str) -> dict[str, Any]:
         content = self.chat(system=system, user=user)
         try:
-            return json.loads(content)
+            # Models often wrap JSON in a Markdown fence or a short preamble.
+            return json.loads(content[content.find("{") : content.rfind("}") + 1])
         except json.JSONDecodeError as exc:
             raise ValueError("LiteLLM grader returned non-JSON content") from exc
 

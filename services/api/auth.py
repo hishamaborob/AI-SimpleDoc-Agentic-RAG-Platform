@@ -23,6 +23,6 @@ class WorkspaceAuthenticator:
             raise HTTPException(status_code=401, detail="Expired workspace identity")
         payload = f"{workspace_id}.{timestamp}".encode()
         expected = hmac.new(self.secret, payload, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, signature):
+        if not hmac.compare_digest(expected.encode(), signature.encode()):
             raise HTTPException(status_code=403, detail="Invalid workspace identity signature")
         return workspace_id

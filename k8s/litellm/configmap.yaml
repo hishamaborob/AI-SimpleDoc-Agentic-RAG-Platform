@@ -7,16 +7,29 @@ data:
     model_list:
       - model_name: simpledoc-chat
         litellm_params:
-          model: ${CHAT_MODEL}
+          model: os.environ/CHAT_MODEL
           api_key: os.environ/CHAT_MODEL_API_KEY
       - model_name: simpledoc-embedding
         litellm_params:
-          model: ${EMBEDDING_MODEL}
+          model: os.environ/EMBEDDING_MODEL
           api_key: os.environ/EMBEDDING_MODEL_API_KEY
       - model_name: simpledoc-rerank
         litellm_params:
-          model: ${RERANK_MODEL}
+          model: os.environ/RERANK_MODEL
           api_key: os.environ/RERANK_MODEL_API_KEY
+    guardrails:
+      # default_on applies this to every key, so masking never depends on how a key was issued.
+      - guardrail_name: mask_sensitive_data
+        litellm_params:
+          guardrail: litellm_content_filter
+          mode: pre_call
+          default_on: true
+          patterns:
+            - { pattern_type: prebuilt, pattern_name: us_ssn, action: MASK }
+            - { pattern_type: prebuilt, pattern_name: credit_card, action: MASK }
+            - { pattern_type: prebuilt, pattern_name: iban, action: MASK }
+            - { pattern_type: prebuilt, pattern_name: email, action: MASK }
+            - { pattern_type: prebuilt, pattern_name: us_phone, action: MASK }
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
       store_model_in_db: true

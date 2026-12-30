@@ -1,0 +1,46 @@
+# Local testing only. Ports are bound to this machine; credentials are throwaway values.
+name: simpledoc-arg-local
+services:
+  fake-provider:
+    image: python:3.12-slim
+    command: python -u /app/fake_provider.py
+    init: true
+    volumes: ["./local/fake_provider.py:/app/fake_provider.py:ro"]
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: litellm, POSTGRES_PASSWORD: litellm, POSTGRES_DB: litellm }
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: [CMD-SHELL, "pg_isready -U litellm"], interval: 2s, retries: 30 }
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    ports: ["127.0.0.1:6333:6333"]
+    volumes: ["qdrant:/qdrant/storage"]
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      fake-provider: { condition: service_started }
+    ports: ["127.0.0.1:4000:4000"]
+    volumes: ["./local/litellm-config.yaml:/app/config.yaml:ro"]
+    environment:
+      DATABASE_URL: postgresql://litellm:litellm@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?copy .env.example to .env first}
+      LITELLM_SALT_KEY: sk-local-salt
+      CHAT_MODEL: ${CHAT_MODEL_PROVIDER:-openai/fake-chat}
+      CHAT_API_BASE: ${CHAT_API_BASE:-http://fake-provider:9000/v1}
+      CHAT_MODEL_API_KEY: ${CHAT_MODEL_API_KEY:-unused}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL_PROVIDER:-openai/fake-embedding}
+      EMBEDDING_API_BASE: ${EMBEDDING_API_BASE:-http://fake-provider:9000/v1}
+      EMBEDDING_MODEL_API_KEY: ${EMBEDDING_MODEL_API_KEY:-unused}
+      RERANK_MODEL: ${RERANK_MODEL_PROVIDER:-cohere/fake-rerank}
+      RERANK_API_BASE: ${RERANK_API_BASE:-http://fake-provider:9000/rerank}
+      RERANK_MODEL_API_KEY: ${RERANK_MODEL_API_KEY:-unused}
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request as u; u.urlopen('http://localhost:4000/health/readiness', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+volumes:
+  postgres:
+  qdrant:

@@ -21,6 +21,8 @@ Every point includes the required `tenant_id`, `document_id`, `created_at`, and 
 }
 ```
 
+An event whose `occurred_at` is older than the stored version of the document is acknowledged and skipped, so late delivery cannot overwrite newer content. `occurred_at` must be ISO 8601; if omitted, the processing time is used and ordering cannot be protected. The check is not atomic, so two workers handling the same document at the same moment can still race.
+
 Invalid payloads and downstream failures are not acknowledged. SQS retries them and later moves them to its configured dead-letter queue.
 
 ## Configuration and deployment
