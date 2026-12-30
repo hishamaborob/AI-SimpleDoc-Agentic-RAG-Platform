@@ -14,13 +14,13 @@ You can run it on your own machine without an AWS account or a model API key. It
 
 ## Quick start
 
-You need Python 3.10 or later, and Docker running.
+You need Git, Python 3.10 or later, and Docker running.
 
 ### 1. Install (once)
 
-From the project folder:
-
 ```bash
+git clone https://github.com/hishamaborob/AI-SimpleDoc-Agentic-RAG-Platform.git
+cd AI-SimpleDoc-Agentic-RAG-Platform
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -r requirements-dev.txt \
@@ -43,7 +43,7 @@ This starts LiteLLM, Qdrant, Postgres and a fake AI model in Docker. The first r
 
 ### 3. Start the agent and the API
 
-Each one needs its own terminal, which must **stay open**. Wait for `Application startup complete` in both.
+Each one needs its own terminal, which must **stay open**. Run the commands from the project folder. Wait for `Application startup complete` in both.
 
 **Terminal 1**
 
@@ -182,3 +182,7 @@ kubectl apply -k k8s/litellm    # then ingestion, agent, evals, api
 - [Phase 4: Evaluations and telemetry](docs/PHASE_4_EVALS_TELEMETRY.md)
 - [Phase 5: API and security](docs/PHASE_5_API_E2E.md)
 - [Original project brief](Init-Prompt.md)
+
+## License
+
+[MIT](LICENSE)

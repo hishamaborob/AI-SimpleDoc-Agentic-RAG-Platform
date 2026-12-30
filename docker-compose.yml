@@ -16,7 +16,8 @@ services:
     ports: ["127.0.0.1:6333:6333"]
     volumes: ["qdrant:/qdrant/storage"]
   litellm:
-    image: ghcr.io/berriai/litellm:main-stable
+    # Pinned so the local setup keeps working; remove the digest to try a newer release.
+    image: ghcr.io/berriai/litellm:main-stable@sha256:3da50b8ad7c69c7188b1da1bde3c42f0b60d87abdf4d931a374e916dfc041c31
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     depends_on:
       postgres: { condition: service_healthy }
