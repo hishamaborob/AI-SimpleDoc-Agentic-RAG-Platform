@@ -11,12 +11,21 @@ spec:
     metadata:
       labels: { app: api-gateway }
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
           image: <registry>/simpledoc-api:<tag>
           ports: [{ containerPort: 8080 }]
           envFrom: [{ secretRef: { name: api-runtime } }]
           readinessProbe: { httpGet: { path: /healthz, port: 8080 } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 250m, memory: 512Mi }
             limits: { cpu: "1", memory: 1Gi }

@@ -12,11 +12,20 @@ spec:
       labels: { app: ingestion-worker }
     spec:
       serviceAccountName: ingestion-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
           image: <registry>/simpledoc-ingestion:<tag>
           envFrom:
             - secretRef: { name: ingestion-runtime }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 250m, memory: 512Mi }
             limits: { cpu: "1", memory: 1Gi }

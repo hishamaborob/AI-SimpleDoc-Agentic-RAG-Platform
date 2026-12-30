@@ -41,7 +41,7 @@ export LITELLM_MASTER_KEY='...'
 python scripts/init_litellm_gateway.py workspace-123 --max-budget 100 --budget-duration 30d
 ```
 
-The script places `tenant_id` and `workspace_id` into LiteLLM key metadata, limits accepted model aliases, applies a hard per-key budget, and declares the `mask_sensitive_data` guardrail. The caller must deliver the returned key to the workspace via the platform secret-delivery flow; this script deliberately never writes or prints it. The ingestion and agent services in later phases must additionally enforce `tenant_id == workspace_id` in every vector query—LiteLLM key metadata alone is not sufficient data-plane authorization.
+The script places the workspace ID into LiteLLM key metadata as `tenant_id` (LiteLLM rejects a metadata field named `workspace_id`), limits accepted model aliases, and applies a hard per-key budget. PII masking does not depend on the key: the `mask_sensitive_data` guardrail in `k8s/litellm/configmap.yaml` is on by default for every key. It masks US SSNs, card numbers, IBANs, email addresses, and US phone numbers in chat and embedding requests. It does **not** mask the documents in `/v1/rerank` requests, so the rerank provider receives that text unmasked. The caller must deliver the returned key to the workspace via the platform secret-delivery flow; this script does not deliver or store it, and prints it only with `--show-key`, which is for local testing. The ingestion and agent services in later phases must additionally enforce `tenant_id == workspace_id` in every vector query—LiteLLM key metadata alone is not sufficient data-plane authorization.
 
 ## Validation
 

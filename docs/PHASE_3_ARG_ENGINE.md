@@ -38,7 +38,7 @@ Set `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `QDRANT_URL`, plus optional `QDRANT_C
 
 ```bash
 python3 -m pip install -r requirements-dev.txt -r services/agent/requirements.txt
-uvicorn services.agent.app:app --host 0.0.0.0 --port 8080
+uvicorn --factory services.agent.app:create_app --env-file .env --host 0.0.0.0 --port 8080
 docker build -f services/agent/Dockerfile -t <registry>/simpledoc-agent:<tag> .
 kubectl apply -k k8s/agent
 ```

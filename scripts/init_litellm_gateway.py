@@ -28,9 +28,8 @@ class WorkspaceKeyRequest:
             "max_budget": self.max_budget,
             "budget_duration": self.budget_duration,
             "metadata": {
+                # LiteLLM rejects a "workspace_id" field here: it reserves that name for provider credentials.
                 "tenant_id": self.workspace_id,
-                "workspace_id": self.workspace_id,
-                "pii_guardrails": ["mask_sensitive_data"],
             },
         }
 
@@ -57,6 +56,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("workspace_id", help="SimpleDoc workspace identifier")
     parser.add_argument("--max-budget", type=float, default=float(os.getenv("DEFAULT_WORKSPACE_BUDGET_USD", "100")))
     parser.add_argument("--budget-duration", default=os.getenv("DEFAULT_BUDGET_DURATION", "30d"))
+    parser.add_argument("--show-key", action="store_true", help="print the new key; for local testing only")
     return parser.parse_args(argv)
 
 
@@ -80,7 +80,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"LiteLLM key provisioning failed: {exc}", file=sys.stderr)
         return 1
     print(f"Provisioned workspace {workspace_id}; key alias: {result.get('key_alias', 'unknown')}")
-    # The raw key is intentionally not printed or persisted by this script.
+    # The raw key is a credential, so it is shown only on explicit request and never persisted.
+    if args.show_key:
+        print(f"Key: {result['key']}")
     return 0
 
 
